@@ -8,6 +8,7 @@ import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
+import java.util.concurrent.BlockingQueue;
 
 /**
  * Serveur TCP simple qui écoute les messages entrants sur un port donné.
@@ -16,23 +17,19 @@ public class NetworkServer {
 
     private final String host;
     private final int port;
-    private final Consumer<String> onMessage;
+    private final BlockingQueue<Message> queue;
 
     private ServerSocket serverSocket;
-    private Thread acceptThread;
+    private ReceiverThread receiverThread;
     private volatile boolean running = false;
 
-    public NetworkServer(String host, int port, Consumer<String> onMessage) {
+    public NetworkServer(String host, int port, BlockingQueue<Message> queue) {
         this.host = host;
         this.port = port;
-        this.onMessage = onMessage;
+        this.queue = queue;
     }
 
-    /**
-     * Démarre l'écoute TCP dans un thread dédié pour ne pas bloquer la console.
-     *
-     * @return true si le serveur a démarré, false en cas d'erreur (ex. port occupé)
-     */
+    
     public boolean start() {
         if (running) {
             return true;
@@ -55,44 +52,11 @@ public class NetworkServer {
 
         running = true;
 
-        // Un seul thread d'écoute suffit en semaine 1 pour garder le terminal interactif
-        // TODO (Semaine 2) : remplacer par ReceiverThread + LinkedBlockingQueue<Message> + ProcessorThread
-        acceptThread = new Thread(this::listenLoop, "server-" + port);
-        acceptThread.start();
+        receiverThread = new ReceiverThread(serverSocket, queue);
+        receiverThread.start();
         return true;
     }
 
-    private void listenLoop() {
-        while (running) {
-            try (Socket clientSocket = serverSocket.accept();
-                 BufferedReader reader = new BufferedReader(
-                     new InputStreamReader(clientSocket.getInputStream(), StandardCharsets.UTF_8))) {
-
-                String line = reader.readLine();
-                if (line == null || line.isBlank()) {
-                    System.err.println("[Serveur:" + port + "] Message vide ignoré.");
-                    continue;
-                }
-
-                // TODO (Semaine 2) : déposer un objet Message dans la file LinkedBlockingQueue au lieu de traiter ici
-                if (onMessage != null) {
-                    onMessage.accept(line);
-                } else {
-                    System.out.println("[Serveur:" + port + "] Reçu : " + line);
-                }
-
-            } catch (SocketException e) {
-                // Fermeture normale déclenchée par stop()
-                if (running) {
-                    System.err.println("[Erreur serveur] Connexion interrompue : " + e.getMessage());
-                }
-            } catch (IOException e) {
-                if (running) {
-                    System.err.println("[Erreur serveur] Erreur de lecture : " + e.getMessage());
-                }
-            }
-        }
-    }
 
     /**
      * Arrête proprement le serveur et libère le port.
@@ -106,9 +70,9 @@ public class NetworkServer {
                 System.err.println("[Erreur serveur] Erreur à la fermeture : " + e.getMessage());
             }
         }
-        if (acceptThread != null && acceptThread != Thread.currentThread()) {
+        if (receiverThread != null && receiverThread != Thread.currentThread()) {
             try {
-                acceptThread.join(1000);
+                receiverThread.join(1000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
