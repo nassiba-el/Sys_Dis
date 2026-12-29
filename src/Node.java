@@ -1,15 +1,14 @@
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 
 /**
  * Représente un nœud du système distribué (client + serveur TCP + liste des pairs).
  */
 public class Node {
 
-    /**
-     * Informations réseau d'un nœud pair.
-     */
     public static class Peer {
         public final String id;
         public final String host;
@@ -33,6 +32,7 @@ public class Node {
     private final NetworkClient client;
     private final NetworkServer server;
     private final Map<String, Peer> peers = new LinkedHashMap<>();
+    private final ProcessorThread processor;
 
     // TODO (Semaine 3) : ajouter LamportClock et VectorClock propres à ce nœud
     // TODO (Semaine 4) : ajouter le buffer causal et les méthodes broadcast / deliver / canDeliver
@@ -42,21 +42,19 @@ public class Node {
         this.host = host;
         this.port = port;
         this.client = new NetworkClient();
-        this.server = new NetworkServer(host, port, this::onMessageReceived);
+        BlockingQueue<Message> queue = new LinkedBlockingQueue<>();
+        this.server = new NetworkServer(host, port, queue);
+        this.processor = new ProcessorThread(queue, this::onMessageReceived);
     }
-
-    /**
-     * Démarre le serveur TCP du nœud.
-     */
     public boolean start() {
-        return server.start();
+        if (!server.start()) return false;
+        if (!processor.isAlive()) processor.start();
+        return true;
     }
 
-    /**
-     * Arrête proprement le serveur TCP du nœud.
-     */
     public void stop() {
         server.stop();
+        processor.interrupt();   
     }
 
     /**
@@ -95,9 +93,7 @@ public class Node {
             return false;
         }
 
-        // TODO (Semaine 3) : incrémenter l'horloge locale et construire un objet Message {payload, sender, vc[]}
-        String formattedMessage = id + ": " + message.trim();
-        return client.sendTo(target.host, target.port, formattedMessage);
+        return sendTo(target.host, target.port, message);
     }
 
     /**
@@ -108,19 +104,15 @@ public class Node {
             System.err.println("[Erreur nœud " + id + "] Message vide : envoi annulé.");
             return false;
         }
-        String formattedMessage = id + ": " + message.trim();
-        return client.sendTo(targetHost, targetPort, formattedMessage);
+        Message msg = new Message(id, message.trim());
+        return client.sendTo(targetHost, targetPort, msg.toWire());
     }
 
     /**
      * Appelée à chaque message reçu par le serveur TCP.
      */
-    private void onMessageReceived(String rawMessage) {
-        // TODO (Semaine 2) : placer le message dans LinkedBlockingQueue<Message>
-        // TODO (Semaine 3) : fusionner l'horloge vectorielle reçue avec celle du nœud
-        // TODO (Semaine 4) : passer par le buffer causal et canDeliver() avant d'afficher
-        // TODO (Semaine 5) : afficher au format [delivered] (VC=[...]) A: hello
-        System.out.println("\n[Reçu par " + id + "] " + rawMessage);
+    private void onMessageReceived(Message message) {
+        System.out.println("\n[Reçu par " + id + "] " + message.sender() + ": " + message.payload());
         System.out.print("> ");
     }
 
