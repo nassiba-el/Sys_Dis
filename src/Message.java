@@ -1,17 +1,29 @@
-public record Message(String sender, String payload) {
+import java.util.Arrays;
+import java.util.stream.Collectors;
+
+public record Message(String sender, String payload, int lamport, int[]vc) {
 
     public String toWire() {
-        return sender + ": " + payload;
+        String vector = Arrays.stream(vc)
+                .mapToObj(Integer::toString)
+                .collect(Collectors.joining(","));
+        return sender + "| " + lamport + "|" + vector + "|"+ payload;
     }
 
     public static Message fromWire(String line) {
         if (line == null) {
             return null;
         }
-        String[] parts = line.split(":", 2);
-        if (parts.length < 2 || parts[0].isBlank() || parts[1].isBlank()) {
+        String[] parts = line.split("\\|", 4);
+        if (parts.length < 4 || parts[0].isBlank() || parts[3].isBlank()) {
             return null;
         }
-        return new Message(parts[0].trim(), parts[1].trim());
+        try{
+            int lamport = Integer.parseInt(parts[1]);
+            int[] vc=  Arrays.stream(parts[2].split(",")).mapToInt(Integer::parseInt).toArray();
+            return new Message(parts[0].trim(), parts[3].trim(), lamport, vc)
+        }catch(NumberFormatException e){
+            return null;
+        }
     }
 }
