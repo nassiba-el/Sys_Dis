@@ -1,6 +1,6 @@
 import java.util.Arrays;
 
-public class Vectorclock {
+public class VectorClock {
     private final int[] clock;
     private final int myIndex;
 

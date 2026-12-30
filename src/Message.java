@@ -7,7 +7,7 @@ public record Message(String sender, String payload, int lamport, int[]vc) {
         String vector = Arrays.stream(vc)
                 .mapToObj(Integer::toString)
                 .collect(Collectors.joining(","));
-        return sender + "| " + lamport + "|" + vector + "|"+ payload;
+        return sender + "|" + lamport + "|" + vector + "|"+ payload;
     }
 
     public static Message fromWire(String line) {
@@ -21,7 +21,7 @@ public record Message(String sender, String payload, int lamport, int[]vc) {
         try{
             int lamport = Integer.parseInt(parts[1]);
             int[] vc=  Arrays.stream(parts[2].split(",")).mapToInt(Integer::parseInt).toArray();
-            return new Message(parts[0].trim(), parts[3].trim(), lamport, vc)
+            return new Message(parts[0].trim(), parts[3].trim(), lamport, vc);
         }catch(NumberFormatException e){
             return null;
         }

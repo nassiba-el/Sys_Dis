@@ -1,6 +1,8 @@
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -34,7 +36,8 @@ public class Node {
     private final Map<String, Peer> peers = new LinkedHashMap<>();
     private final ProcessorThread processor;
 
-    // TODO (Semaine 3) : ajouter LamportClock et VectorClock propres à ce nœud
+    private final LamportClock lamportClock = new LamportClock();
+    private VectorClock vectorClock;
     // TODO (Semaine 4) : ajouter le buffer causal et les méthodes broadcast / deliver / canDeliver
 
     public Node(String id, String host, int port) {
@@ -47,6 +50,12 @@ public class Node {
         this.processor = new ProcessorThread(queue, this::onMessageReceived);
     }
     public boolean start() {
+        if (vectorClock == null) {
+            TreeSet<String> ids = new TreeSet<>(peers.keySet());
+            ids.add(id.toUpperCase());
+            vectorClock = new VectorClock(ids.size(), ids.headSet(id.toUpperCase()).size());
+        }
+
         if (!server.start()) return false;
         if (!processor.isAlive()) processor.start();
         return true;
@@ -104,15 +113,27 @@ public class Node {
             System.err.println("[Erreur nœud " + id + "] Message vide : envoi annulé.");
             return false;
         }
-        Message msg = new Message(id, message.trim());
+        Message msg = stamp(message.trim());
         return client.sendTo(targetHost, targetPort, msg.toWire());
     }
+
+
+
+
+    private synchronized Message stamp(String payload) {
+        return new Message(id, payload, lamportClock.tick(), vectorClock.tick());
+    }
+
 
     /**
      * Appelée à chaque message reçu par le serveur TCP.
      */
     private void onMessageReceived(Message message) {
-        System.out.println("\n[Reçu par " + id + "] " + message.sender() + ": " + message.payload());
+        lamportClock.update(message.lamport());
+        vectorClock.merge(message.vc());
+        System.out.println("\n[Reçu par " + id + "] " + message.sender() + ": " + message.payload()+ " (vc message=" + Arrays.toString(message.vc())
+                + ", VC local=" + vectorClock
+                + ", lamport=" + lamportClock.get() + ")");
         System.out.print("> ");
     }
 

@@ -1,4 +1,4 @@
-public class Lamportclock {
+public class LamportClock {
     
     private int clock=0;
     public synchronized int tick(){
