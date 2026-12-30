@@ -5,11 +5,11 @@ public class VectorClock {
     private final int myIndex;
 
     public Vectorclock(int size, int myIndex){
-        this.clock = int[size];
+        this.clock = new int[size];
        this.myIndex = myIndex;
     }
 
-    public synchronized it[] tick(){
+    public synchronized int[] tick(){
         clock[myIndex]++;
         return clock.clone();
     }
